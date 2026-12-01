@@ -21,6 +21,12 @@ class SignalAssessment(BaseModel):
     evidence_ids: tuple[str, ...] = Field(max_length=8)
 
 
+class SignalModelUnavailable(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class SignalModel(Protocol):
     def assess(self, evidence: SignalInput) -> SignalAssessment | None: ...
 

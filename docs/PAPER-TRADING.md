@@ -8,7 +8,21 @@ The evaluator checks the latest completed stock bar, indicator warm-up, ATR, rel
 
 Python calculates tick-aligned entry, entry limit, target and stop. The rule requires at least 1.5 units of estimated net reward per unit of estimated net risk at the least favorable entry in the band. A setup expires on a 15-minute boundary, at most 60 minutes after the setup bar started and by 15:15 IST. The strategy uses regular-session timing and received candle timestamps. A verified exchange calendar and special-session coverage remain future work.
 
-The `SignalModel` interface receives candidate identity, direction and named numeric evidence after deterministic gates pass. The configured `NoOpSignalModel` defers to the baseline. A future adapter can approve or abstain with references to the supplied evidence. A missing, invalid or abstaining assessment from a configured model yields `WAIT`. An accepted model response cannot set price levels.
+The `SignalModel` interface receives candidate identity, direction and named numeric evidence after deterministic gates pass. The default `NoOpSignalModel` defers to the baseline. The optional OpenAI adapter can approve or abstain with references to the supplied evidence. A missing, invalid or abstaining assessment from a configured model yields `WAIT`. An accepted model response cannot set price levels.
+
+## Enable GPT assessment
+
+ChatGPT and the API have separate billing. Eligible Pro and Business plans can claim API credits for a linked API organization. The app needs an API project key. [Billing overview](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) · [Eligible API credits](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
+
+Confirm that sending the allowed derived evidence to OpenAI is permitted by the market-data agreement before enabling the adapter. Set the following in the backend's ignored `.env` and restart it.
+
+```dotenv
+SIGNAL_MODEL_PROVIDER=openai
+OPENAI_API_KEY=
+OPENAI_SIGNAL_MODEL=gpt-5.4-mini-2026-03-17
+```
+
+The model setting is optional. The adapter calls the GPT Responses API only when a setup passes the Python gates. It sends the opaque candidate ID, direction, and allowlisted indicator and benchmark or sector values. Requests use Structured Outputs, `store=false`, bounded timeouts, and no automatic retries. Equivalent concurrent calls share a response within one backend process. A model timeout, missing key, or API error produces `WAIT` with a reason. Set `SIGNAL_MODEL_PROVIDER=noop` for the rules-only baseline. [Model reference](https://developers.openai.com/api/docs/models/gpt-5.4-mini) · [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs) · [Data controls](https://developers.openai.com/api/docs/guides/your-data)
 
 ## Simulation
 

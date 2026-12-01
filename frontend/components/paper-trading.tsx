@@ -19,6 +19,7 @@ interface Signal {
   reasons: string[];
   setup: Setup | null;
   model_status: string;
+  model_evidence_ids: string[];
 }
 
 interface PaperTrade {
@@ -47,6 +48,10 @@ const reasons: Record<string, string> = {
   levels_or_estimated_cost_invalid: "The setup didn’t clear the level and estimated cost checks.",
   model_response_invalid: "The model assessment couldn’t be validated.",
   model_evidence_invalid: "The model cited evidence outside the supplied snapshot.",
+  model_key_missing: "OpenAI is enabled but the backend API key is missing.",
+  model_rate_limited: "OpenAI hit a usage limit. Check the API project’s credits and limits.",
+  model_timeout: "OpenAI didn’t respond before the timeout.",
+  model_unavailable: "OpenAI couldn’t complete the assessment.",
   model_abstained: "The model abstained on this candidate.",
   breakout_confirmed: "The latest completed candle confirmed a breakout.",
   benchmark_aligned: "The benchmark moved in the same direction.",
@@ -108,7 +113,7 @@ export function SignalPanel({ exchange, symbol, onRegistered }: {
     <section className="panel rail-panel brief-panel" aria-busy={loading}>
       <div className="brief-icon"><Activity size={19} /></div>
       <h2>Intraday paper signal</h2>
-      <p>{exchange}:{symbol} · 15-minute candles · Rules only</p>
+      <p>{exchange}:{symbol} · 15-minute candles</p>
       <button type="button" className="kite-connect paper-button" onClick={generate} disabled={loading}>
         {loading ? "Evaluating…" : "Evaluate & track"}
       </button>
@@ -116,6 +121,11 @@ export function SignalPanel({ exchange, symbol, onRegistered }: {
       {signal && <div className="paper-signal-result" role="status">
         <strong>{signal.verdict === "BUY" ? "BUY · Simulated long" :
           signal.verdict === "SELL" ? "SELL · Simulated short" : "WAIT · No setup"}</strong>
+        {signal.model_status === "no_op" && <p>Rules-only assessment</p>}
+        {signal.model_status === "approved" && <p>Model-approved assessment</p>}
+        {!!signal.model_evidence_ids?.length && (
+          <p>Model evidence: {signal.model_evidence_ids.map((id) => id.replaceAll("_", " ")).join(", ")}</p>
+        )}
         {signal.reasons.map((reason) => <p key={reason}>{reasons[reason] ?? reason}</p>)}
         {signal.setup && <>
           <SetupDetails setup={signal.setup} />

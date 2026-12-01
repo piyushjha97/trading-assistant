@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from trading_assistant.analytics.indicators import IndicatorSnapshot
-from trading_assistant.llm.signal import NoOpSignalModel, SignalAssessment, SignalInput, SignalModel
+from trading_assistant.llm.signal import NoOpSignalModel, SignalAssessment, SignalInput, SignalModel, SignalModelUnavailable
 from trading_assistant.market_context import MarketContext
 from trading_assistant.market_data.candle_eligibility import MARKET_TIMEZONE
 
@@ -32,7 +32,8 @@ class SignalVerdict(BaseModel):
     policy_version: str = POLICY_VERSION
     reasons: tuple[str, ...]
     setup: SignalSetup | None = None
-    model_status: Literal["not_called", "no_op", "approved", "abstained", "invalid"] = "not_called"
+    model_evidence_ids: tuple[str, ...] = ()
+    model_status: Literal["not_called", "no_op", "approved", "abstained", "invalid", "unavailable"] = "not_called"
 
 
 def evaluate_signal(
@@ -45,7 +46,7 @@ def evaluate_signal(
     *,
     allow_short: bool,
 ) -> SignalVerdict:
-    def wait(reason: str, model_status: Literal["not_called", "abstained", "invalid"] = "not_called") -> SignalVerdict:
+    def wait(reason: str, model_status: Literal["not_called", "abstained", "invalid", "unavailable"] = "not_called") -> SignalVerdict:
         return SignalVerdict(verdict="WAIT", as_of=cutoff, reasons=(reason,), model_status=model_status)
 
     local = cutoff.astimezone(MARKET_TIMEZONE)
@@ -113,7 +114,11 @@ def evaluate_signal(
     try:
         raw = model.assess(SignalInput(signal_id, side, evidence))
         assessment = SignalAssessment.model_validate(raw, from_attributes=False) if raw is not None else None
-    except (ValidationError, TimeoutError):
+    except SignalModelUnavailable as error:
+        return wait(error.reason, "unavailable")
+    except TimeoutError:
+        return wait("model_timeout", "unavailable")
+    except ValidationError:
         return wait("model_response_invalid", "invalid")
     if assessment is None and not isinstance(model, NoOpSignalModel):
         return wait("model_response_invalid", "invalid")
@@ -133,4 +138,5 @@ def evaluate_signal(
             stop=stop, signal_at=cutoff, expires_at=expiry,
         ),
         model_status="no_op" if assessment is None else "approved",
+        model_evidence_ids=() if assessment is None else assessment.evidence_ids,
     )
