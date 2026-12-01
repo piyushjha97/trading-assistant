@@ -15,9 +15,11 @@ class Settings(BaseSettings):
     news_provider: Literal["hypeless", "marketaux", "disabled"] = "hypeless"
     hypeless_api_key: SecretStr = SecretStr("")
     marketaux_api_token: SecretStr = SecretStr("")
-    signal_model_provider: Literal["noop", "openai"] = "noop"
+    signal_model_provider: Literal["noop", "openai", "groq"] = "noop"
     openai_api_key: SecretStr = SecretStr("")
     openai_signal_model: str | None = None
+    groq_api_key: SecretStr = SecretStr("")
+    groq_signal_model: str | None = None
 
 
 @lru_cache

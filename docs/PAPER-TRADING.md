@@ -8,9 +8,23 @@ The evaluator checks the latest completed stock bar, indicator warm-up, ATR, rel
 
 Python calculates tick-aligned entry, entry limit, target and stop. The rule requires at least 1.5 units of estimated net reward per unit of estimated net risk at the least favorable entry in the band. A setup expires on a 15-minute boundary, at most 60 minutes after the setup bar started and by 15:15 IST. The strategy uses regular-session timing and received candle timestamps. A verified exchange calendar and special-session coverage remain future work.
 
-The `SignalModel` interface receives candidate identity, direction and named numeric evidence after deterministic gates pass. The default `NoOpSignalModel` defers to the baseline. The optional OpenAI adapter can approve or abstain with references to the supplied evidence. A missing, invalid or abstaining assessment from a configured model yields `WAIT`. An accepted model response cannot set price levels.
+The `SignalModel` interface receives candidate identity, direction and named numeric evidence after deterministic gates pass. The default `NoOpSignalModel` defers to the baseline. The optional hosted adapters can approve or abstain with references to the supplied evidence. A missing, invalid or abstaining assessment from a configured model yields `WAIT`. An accepted model response cannot set price levels.
 
-## Enable GPT assessment
+## Choose a hosted signal model
+
+Groq runs inference on its servers. To test its free tier, create an API key in the [Groq console](https://console.groq.com/keys). After confirming the market-data terms permit sending the derived metrics to the selected provider, set the following in the backend's ignored `.env` and restart it.
+
+```dotenv
+SIGNAL_MODEL_PROVIDER=groq
+GROQ_API_KEY=
+GROQ_SIGNAL_MODEL=openai/gpt-oss-20b
+```
+
+The model setting is optional. Pick a Groq model that supports strict structured output. Groq lists 30 requests per minute, 1,000 per day and separate token limits for the default model on its free tier. The backend calls Groq only for a qualifying setup, caps the output, shares identical in-flight calls within one process, and returns `WAIT` on a rate-limit response. It does not retry or switch to another provider automatically. Check the Groq console for the limits of your organization. [Groq limits](https://console.groq.com/docs/rate-limits) · [Structured outputs](https://console.groq.com/docs/structured-outputs) · [Data controls](https://console.groq.com/docs/your-data)
+
+The evaluator depends on `SignalModel` and its assessment contract. Switch providers with `SIGNAL_MODEL_PROVIDER`, or add an implementation and wire it in `llm/providers.py`. Both hosted providers share the evidence projection and request handling. Choose `noop` to run the rules-only baseline, which is the default.
+
+### Use OpenAI
 
 ChatGPT and the API have separate billing. Eligible Pro and Business plans can claim API credits for a linked API organization. The app needs an API project key. [Billing overview](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) · [Eligible API credits](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions)
 

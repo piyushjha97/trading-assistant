@@ -12,8 +12,7 @@ from trading_assistant.api.routes import router
 from trading_assistant.api.signals import router as signals_router
 from trading_assistant.api.technical import router as technical_router
 from trading_assistant.config import get_settings
-from trading_assistant.llm.openai_signal import DEFAULT_OPENAI_MODEL, OpenAISignalModel
-from trading_assistant.llm.signal import NoOpSignalModel
+from trading_assistant.llm.providers import configured_signal_model
 from trading_assistant.paper_trading import JsonPaperTradeStore, PaperTradeTracker
 from trading_assistant.market_context.news.hypeless import HypelessNewsProvider
 from trading_assistant.market_context.news.marketaux import MarketauxNewsProvider
@@ -34,13 +33,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     elif settings.news_provider == "marketaux" and settings.marketaux_api_token.get_secret_value():
         app.state.news_provider = MarketauxNewsProvider(settings.marketaux_api_token.get_secret_value())
     app.state.kite_session_lock = Lock()
-    app.state.signal_model = (
-        OpenAISignalModel(
-            settings.openai_api_key.get_secret_value(),
-            settings.openai_signal_model or DEFAULT_OPENAI_MODEL,
-        )
-        if settings.signal_model_provider == "openai" else NoOpSignalModel()
-    )
+    app.state.signal_model = configured_signal_model(settings)
     app.state.paper_tracker = PaperTradeTracker(JsonPaperTradeStore(Path(".cache/paper-trades.json")))
     yield
 

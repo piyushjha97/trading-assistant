@@ -23,7 +23,7 @@ def _response(*parts, status="completed"):
 
 def test_structured_request_and_projection():
     part = {"type": "output_text", "text": '{"candidate_id":"fixture","decision":"APPROVE","evidence_ids":["close"]}'}
-    with patch("trading_assistant.llm.openai_signal.requests.post", return_value=_response(part)) as post:
+    with patch("trading_assistant.llm.hosted_signal.requests.post", return_value=_response(part)) as post:
         result = OpenAISignalModel("fixture-key").assess(INPUT)
     assert result and result.evidence_ids == ("close",)
     args, kwargs = post.call_args
@@ -40,7 +40,7 @@ def test_structured_request_and_projection():
     _response({"type": "output_text", "text": "{}"}),
 ])
 def test_unusable_response_does_not_approve(response):
-    with patch("trading_assistant.llm.openai_signal.requests.post", return_value=response):
+    with patch("trading_assistant.llm.hosted_signal.requests.post", return_value=response):
         assert OpenAISignalModel("fixture-key").assess(INPUT) is None
 
 
@@ -49,14 +49,14 @@ def test_unusable_response_does_not_approve(response):
     (None, requests.Timeout(), "model_timeout"),
 ])
 def test_provider_errors_are_classified_without_retries(response, error, reason):
-    with patch("trading_assistant.llm.openai_signal.requests.post", return_value=response, side_effect=error) as post:
+    with patch("trading_assistant.llm.hosted_signal.requests.post", return_value=response, side_effect=error) as post:
         with pytest.raises(SignalModelUnavailable, match=reason):
             OpenAISignalModel("fixture-key").assess(INPUT)
     post.assert_called_once()
 
 
 def test_missing_key_makes_no_request():
-    with patch("trading_assistant.llm.openai_signal.requests.post") as post:
+    with patch("trading_assistant.llm.hosted_signal.requests.post") as post:
         with pytest.raises(SignalModelUnavailable, match="model_key_missing"):
             OpenAISignalModel("").assess(INPUT)
     post.assert_not_called()
