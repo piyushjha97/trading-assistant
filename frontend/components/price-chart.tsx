@@ -19,6 +19,7 @@ export function PriceChart({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [themeVersion, setThemeVersion] = useState(0);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const selected = hover === null ? candles.at(-1) : candles[hover] ?? candles.at(-1);
   const range = useMemo(() => {
@@ -33,6 +34,12 @@ export function PriceChart({
     const margin = Math.max((high - low) * 0.08, high * 0.001);
     return { high: high + margin, low: low - margin, volume };
   }, [candles]);
+
+  useEffect(() => {
+    const updateTheme = () => setThemeVersion((version) => version + 1);
+    window.addEventListener("themechange", updateTheme);
+    return () => window.removeEventListener("themechange", updateTheme);
+  }, []);
 
   useEffect(() => {
     const element = canvas.current;
@@ -50,6 +57,12 @@ export function PriceChart({
     const { width, height } = size;
     if (!element || !context || width < 100 || height < 80 || !candles.length) return;
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    const styles = getComputedStyle(document.documentElement);
+    const chartGrid = styles.getPropertyValue("--chart-grid").trim();
+    const chartText = styles.getPropertyValue("--faint").trim();
+    const chartAccent = styles.getPropertyValue("--mint").trim();
+    const chartUp = styles.getPropertyValue("--good-up").trim();
+    const chartDown = styles.getPropertyValue("--bad-down").trim();
     element.width = Math.round(width * pixelRatio);
     element.height = Math.round(height * pixelRatio);
     context.scale(pixelRatio, pixelRatio);
@@ -65,12 +78,12 @@ export function PriceChart({
     context.textBaseline = "middle";
     for (let line = 0; line <= 4; line++) {
       const y = padding.top + chartHeight * line / 4;
-      context.strokeStyle = "#253632";
+      context.strokeStyle = chartGrid;
       context.beginPath();
       context.moveTo(padding.left, y);
       context.lineTo(width - padding.right, y);
       context.stroke();
-      context.fillStyle = "#a0b1ac";
+      context.fillStyle = chartText;
       context.fillText(price(range.high - (range.high - range.low) * line / 4), width - padding.right + 8, y);
     }
 
@@ -79,7 +92,7 @@ export function PriceChart({
       const x = xAt(index);
       const open = Number(bar.open);
       const close = Number(bar.close);
-      context.fillStyle = close >= open ? "#81dfbb" : "#ee9f9f";
+      context.fillStyle = close >= open ? chartUp : chartDown;
       context.strokeStyle = context.fillStyle;
       context.beginPath();
       context.moveTo(x, yAt(Number(bar.high)));
@@ -95,7 +108,7 @@ export function PriceChart({
     }
 
     const labels = Math.min(candles.length, width > 500 ? 5 : 3);
-    context.fillStyle = "#a0b1ac";
+    context.fillStyle = chartText;
     for (let point = 0; point < labels; point++) {
       const item = labels === 1 ? 0 : Math.round((candles.length - 1) * point / (labels - 1));
       const bar = candles[item];
@@ -105,14 +118,14 @@ export function PriceChart({
     }
 
     if (hover !== null && candles[hover]) {
-      context.strokeStyle = "#a6efd0";
+      context.strokeStyle = chartAccent;
       context.setLineDash([3, 4]);
       context.beginPath();
       context.moveTo(xAt(hover), padding.top);
       context.lineTo(xAt(hover), bottom);
       context.stroke();
     }
-  }, [candles, hover, interval, range, size]);
+  }, [candles, hover, interval, range, size, themeVersion]);
 
   function updateHover(event: PointerEvent<HTMLCanvasElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();

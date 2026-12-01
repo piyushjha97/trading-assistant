@@ -2,7 +2,7 @@
 
 import {
   Activity, CandlestickChart, ChartNoAxesCombined,
-  Database, LoaderCircle, RefreshCw, Search,
+  Database, LoaderCircle, Moon, RefreshCw, Search, Sun,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -45,6 +45,7 @@ const kiteMessages: Record<string, string> = {
 };
 
 export default function Dashboard() {
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [query, setQuery] = useState(initialQuery);
   const [input, setInput] = useState(initialQuery.symbol);
   const [horizon, setHorizon] = useState<Horizon>("Intraday");
@@ -60,6 +61,21 @@ export default function Dashboard() {
   const workspace = useRef<HTMLDivElement>(null);
   const topbar = useRef<HTMLElement>(null);
   const currentRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const stored = window.localStorage.getItem("trading-assistant-theme");
+    const nextTheme = stored === "dark" ? "dark" : "light";
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+  }, []);
+
+  function toggleTheme() {
+    const nextTheme = theme === "dark" ? "light" : "dark";
+    setTheme(nextTheme);
+    document.documentElement.dataset.theme = nextTheme;
+    window.localStorage.setItem("trading-assistant-theme", nextTheme);
+    window.dispatchEvent(new Event("themechange"));
+  }
 
   useEffect(() => {
     const header = topbar.current;
@@ -231,9 +247,17 @@ export default function Dashboard() {
             </a>
           ))}
         </nav>
-        <span className={"feed-badge" + (hasMarketData ? " available" : "")}>
-          <i />{feedLabel}
-        </span>
+        <div className="header-actions">
+          <button type="button" className="theme-toggle" onClick={toggleTheme}
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
+            title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+            <span>{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
+          <span className={"feed-badge" + (hasMarketData ? " available" : "")}>
+            <i />{feedLabel}
+          </span>
+        </div>
       </header>
 
       <div className="workspace-layout">
