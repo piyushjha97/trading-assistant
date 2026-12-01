@@ -223,3 +223,7 @@ select { padding: 0 30px 0 10px; width: 100%; appearance: none; background-image
 .paper-history p { color: var(--muted); margin: 6px 0; }
 .paper-trade-heading { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
 .paper-trade-heading .kite-connect { margin: 0; }
+
+.analysis-headlines { padding-left: 1.2rem; }
+.analysis-headlines li { margin-top: 8px; }
+.analysis-headlines a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }

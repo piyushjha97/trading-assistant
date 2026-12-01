@@ -12,7 +12,7 @@ import {
 } from "../lib/market";
 import { loadCompanyNews, loadMarketContext, type CompanyNewsState, type MarketContextState } from "../lib/market-context";
 import { MarketContextPanel } from "./market-context";
-import { PaperTradeHistory, SignalPanel } from "./paper-trading";
+import { StockAnalysis } from "./stock-analysis";
 import { PriceChart } from "./price-chart";
 import { TechnicalEvidencePanel } from "./technical-evidence";
 import type { EvidenceState, TechnicalEvidence } from "../lib/technical-evidence";
@@ -45,7 +45,6 @@ const kiteMessages: Record<string, string> = {
 };
 
 export default function Dashboard() {
-  const [paperRevision, setPaperRevision] = useState(0);
   const [query, setQuery] = useState(initialQuery);
   const [input, setInput] = useState(initialQuery.symbol);
   const [horizon, setHorizon] = useState<Horizon>("Intraday");
@@ -342,15 +341,14 @@ export default function Dashboard() {
                   }}>Connect Kite</a>
                 )}
               </section>
-              <SignalPanel key={`${query.exchange}:${query.symbol}`} exchange={query.exchange} symbol={query.symbol}
-                onRegistered={() => setPaperRevision((revision) => revision + 1)} />
+              <StockAnalysis key={`${query.exchange}:${query.symbol}:${horizon}`} exchange={query.exchange}
+                symbol={query.symbol} horizon={horizon} />
             </aside>
           </div>
 
           <TechnicalEvidencePanel state={technical} interval={query.interval} />
 
           <MarketContextPanel state={context} news={news} />
-          <PaperTradeHistory revision={paperRevision} />
           <div className="workspace-footer"><Activity size={15} /> Trading Assistant · Local research</div>
         </main>
       </div>

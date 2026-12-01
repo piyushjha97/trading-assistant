@@ -1,6 +1,6 @@
 import { localBackendUrl } from "./backend";
 
-export async function paperBackend(request: Request, path: string, body?: string) {
+export async function paperBackend(request: Request, path: string, body?: string, label = "paper-trading") {
   const headers = { "Cache-Control": "no-store" };
   const timeout = AbortSignal.timeout(45_000);
   try {
@@ -16,11 +16,11 @@ export async function paperBackend(request: Request, path: string, body?: string
     if (response.ok) return Response.json(data, { headers });
     const error = response.status === 401 ? "Connect to Kite to use current market data."
       : typeof data.detail === "string" ? data.detail
-      : data.detail?.message ?? "The backend couldn’t complete the paper-trading request.";
+      : data.detail?.message ?? `The backend couldn’t complete the ${label} request.`;
     return Response.json({ error }, { status: response.status, headers });
   } catch {
     return Response.json({
-      error: timeout.aborted ? "The paper-trading request timed out." : "Couldn’t reach the paper-trading backend.",
+      error: timeout.aborted ? `The ${label} request timed out.` : `Couldn’t reach the ${label} backend.`,
     }, { status: timeout.aborted ? 504 : 503, headers });
   }
 }

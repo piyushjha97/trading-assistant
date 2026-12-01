@@ -1,4 +1,4 @@
-from trading_assistant.llm.hosted_signal import SIGNAL_INSTRUCTIONS, HostedSignalModel, assessment_format
+from trading_assistant.llm.hosted_signal import HostedSignalModel, assessment_format
 
 DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
 
@@ -9,17 +9,25 @@ class GroqSignalModel(HostedSignalModel):
     def __init__(self, api_key: str, model: str = DEFAULT_GROQ_MODEL) -> None:
         super().__init__(api_key, model)
 
-    def request_body(self, payload: str) -> dict:
-        format = assessment_format()
+    def request_body(self, payload: str, instructions: str, schema: dict, output_tokens: int) -> dict:
+        format = assessment_format(schema)
         # Keep the provider schema portable and enforce the item limit in Python.
-        format["schema"]["properties"]["evidence_ids"].pop("maxItems", None)
+        for field in format["schema"]["properties"].values():
+            field.pop("maxItems", None)
+            field.pop("minItems", None)
+            field.pop("maxLength", None)
+            field.pop("minLength", None)
+        for definition in format["schema"].get("$defs", {}).values():
+            for field in definition.get("properties", {}).values():
+                field.pop("minimum", None)
+                field.pop("maximum", None)
         return {
             "model": self._model,
             "messages": [
-                {"role": "system", "content": SIGNAL_INSTRUCTIONS},
+                {"role": "system", "content": instructions},
                 {"role": "user", "content": payload},
             ],
-            "max_completion_tokens": 512,
+            "max_completion_tokens": output_tokens,
             "reasoning_effort": "low",
             "response_format": {"type": "json_schema", "json_schema": format},
         }

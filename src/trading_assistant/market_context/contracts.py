@@ -71,7 +71,7 @@ class SourceItem(_Record):
 
 class SourceResult(_Record):
     observed_at: AwareDatetime | None = None
-    status: Literal["available", "empty", "partial", "unavailable", "not_configured"]
+    status: Literal["available", "empty", "partial", "unavailable", "not_configured", "not_permitted"]
     items: tuple[SourceItem, ...] = ()
 
 

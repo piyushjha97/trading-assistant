@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 
 from trading_assistant.api.instruments import router as instruments_router
 from trading_assistant.api.market_context import router as market_context_router
+from trading_assistant.api.research import router as research_router
 from trading_assistant.api.routes import router
 from trading_assistant.api.signals import router as signals_router
 from trading_assistant.api.technical import router as technical_router
@@ -34,6 +35,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.news_provider = MarketauxNewsProvider(settings.marketaux_api_token.get_secret_value())
     app.state.kite_session_lock = Lock()
     app.state.signal_model = configured_signal_model(settings)
+    app.state.research_send_news = settings.research_send_news
+    app.state.research_fundamentals_file = settings.research_fundamentals_file
     app.state.paper_tracker = PaperTradeTracker(JsonPaperTradeStore(Path(".cache/paper-trades.json")))
     yield
 
@@ -49,6 +52,7 @@ app.include_router(instruments_router)
 app.include_router(technical_router)
 app.include_router(market_context_router)
 app.include_router(signals_router)
+app.include_router(research_router)
 
 
 @app.exception_handler(KiteProviderError)

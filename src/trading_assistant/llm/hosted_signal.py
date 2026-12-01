@@ -61,11 +61,22 @@ class HostedSignalModel(ABC):
                 self._in_flight.pop(payload, None)
 
     def _request(self, payload: str) -> SignalAssessment | None:
+        text = self.complete(payload, SIGNAL_INSTRUCTIONS, SignalAssessment.model_json_schema(), 512)
+        if text is None:
+            return None
+        try:
+            return SignalAssessment.model_validate_json(text)
+        except ValidationError:
+            return None
+
+    def complete(self, payload: str, instructions: str, schema: dict, output_tokens: int) -> str | None:
+        if not self._api_key:
+            raise SignalModelUnavailable("model_key_missing")
         try:
             response = requests.post(
                 self.endpoint,
                 headers={"Authorization": f"Bearer {self._api_key}"},
-                json=self.request_body(payload),
+                json=self.request_body(payload, instructions, schema, output_tokens),
                 timeout=(2, 8),
                 allow_redirects=False,
             )
@@ -79,23 +90,17 @@ class HostedSignalModel(ABC):
 
         if not isinstance(data, dict):
             return None
-        text = self.response_text(data)
-        if text is None:
-            return None
-        try:
-            return SignalAssessment.model_validate_json(text)
-        except ValidationError:
-            return None
+        return self.response_text(data)
 
     @abstractmethod
-    def request_body(self, payload: str) -> dict: ...
+    def request_body(self, payload: str, instructions: str, schema: dict, output_tokens: int) -> dict: ...
 
     @abstractmethod
     def response_text(self, data: dict) -> str | None: ...
 
 
-def assessment_format() -> dict:
+def assessment_format(schema: dict) -> dict:
     return {
         "name": "signal_assessment", "strict": True,
-        "schema": SignalAssessment.model_json_schema(),
+        "schema": schema,
     }
