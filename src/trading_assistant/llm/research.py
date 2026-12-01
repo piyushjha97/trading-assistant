@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
+from trading_assistant.evaluation.research_levels import ResearchLevels
 from trading_assistant.llm.discovery import DiscoveredFundamental
 from trading_assistant.llm.hosted_signal import HostedSignalModel
 from trading_assistant.llm.signal import SignalModelUnavailable
@@ -52,10 +53,14 @@ class ResearchReport(BaseModel):
     as_of: AwareDatetime
     last_bar: AwareDatetime | None
     verdict: Verdict | None = None
+    proposed_direction: Literal["BUY", "SELL"] | None = None
+    trade_setup: ResearchLevels | None = None
+    trade_setup_issue: str | None = None
     explanation: str
     evidence_ids: list[str] = Field(default_factory=list)
     headline_ratings: list[HeadlineRating] = Field(default_factory=list)
     news_sentiment: float | None = None
+    search_retry_at: AwareDatetime | None = None
     news_coverage: str
     market_coverage: str
     fundamentals_coverage: str

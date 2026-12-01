@@ -2,16 +2,23 @@
 
 import { useState } from "react";
 import { Sparkles } from "lucide-react";
-import { marketDate, marketTime, type Exchange, type Horizon } from "../lib/market";
+import { marketDate, marketTime, price, type Exchange, type Horizon } from "../lib/market";
 
 interface Report {
   as_of: string;
   last_bar: string | null;
   verdict: "BUY" | "SELL" | "WAIT" | null;
   explanation: string;
+  proposed_direction: "BUY" | "SELL" | null;
+  trade_setup_issue: string | null;
+  trade_setup: {
+    entry_trigger: string; entry_limit: string; target: string; stop: string;
+    net_reward_to_risk: string; valid_until: string;
+  } | null;
   evidence_ids: string[];
   headline_ratings: { source: { title: string; source: string; url: string }; score: number }[];
   news_sentiment: number | null;
+  search_retry_at: string | null;
   news_coverage: string;
   market_coverage: string;
   fundamentals_coverage: string;
@@ -65,11 +72,23 @@ export function StockAnalysis({ exchange, symbol, horizon }: { exchange: Exchang
       {error && <p role="alert">{error}</p>}
       {report && <div className="paper-signal-result" role="status">
         <strong>{report.verdict ? verdictLabels[report.verdict] : "Analysis unavailable"}</strong>
-        <p>{report.explanation}</p>
+        <p>{report.proposed_direction ? `Model view: ${report.proposed_direction}. ` : ""}{report.explanation}</p>
+        {report.trade_setup_issue && <p>{report.trade_setup_issue}</p>}
+        {report.trade_setup && <>
+          <dl className="paper-details" aria-label="Trade plan">
+            <div><dt>Entry trigger</dt><dd>₹{price(report.trade_setup.entry_trigger)}</dd></div>
+            <div><dt>{report.verdict === "SELL" ? "Minimum entry" : "Maximum entry"}</dt><dd>₹{price(report.trade_setup.entry_limit)}</dd></div>
+            <div><dt>Target exit</dt><dd>₹{price(report.trade_setup.target)}</dd></div>
+            <div><dt>Stop-loss</dt><dd>₹{price(report.trade_setup.stop)}</dd></div>
+          </dl>
+          <p>Estimated net reward/risk {price(report.trade_setup.net_reward_to_risk)}×</p>
+          <p>Valid until {marketDate(report.trade_setup.valid_until)} at {marketTime(report.trade_setup.valid_until)} IST</p>
+        </>}
         {report.last_bar && <p>Last completed bar started {marketDate(report.last_bar)}{horizon === "Intraday" ? ` at ${marketTime(report.last_bar)} IST` : ""}</p>}
         <p>Market context · {coverage[report.market_coverage]}</p>
         <p>News · {coverage[report.news_coverage]}</p>
         <p>Fundamentals · {coverage[report.fundamentals_coverage]}</p>
+        {report.search_retry_at && <p>Groq search can retry after {marketDate(report.search_retry_at)} at {marketTime(report.search_retry_at)} IST.</p>}
         {!!report.fundamentals?.length && <ul className="analysis-headlines">
           {report.fundamentals.map(({ metric, value_pct, period_end, url }) => (
             <li key={metric}>

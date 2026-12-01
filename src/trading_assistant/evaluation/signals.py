@@ -1,17 +1,17 @@
 from datetime import datetime, time, timedelta
-from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ValidationError
 
 from trading_assistant.analytics.indicators import IndicatorSnapshot
+from trading_assistant.evaluation.levels import calculate_trade_levels
 from trading_assistant.llm.signal import NoOpSignalModel, SignalAssessment, SignalInput, SignalModel, SignalModelUnavailable
 from trading_assistant.market_context import MarketContext
 from trading_assistant.market_data.candle_eligibility import MARKET_TIMEZONE
 
 POLICY_VERSION = "intraday-breakout-v1"
-PAPER_COST_BPS = Decimal("15")
 _BAR = timedelta(minutes=15)
 _BUFFER = timedelta(minutes=2)
 
@@ -89,18 +89,8 @@ def evaluate_signal(
     if tick_size is None or not tick_size.is_finite() or tick_size <= 0:
         return wait("instrument_tick_size_unavailable")
 
-    rounding = ROUND_CEILING if direction == 1 else ROUND_FLOOR
-    trigger = ((extreme + direction * tick_size) / tick_size).to_integral_value(rounding=rounding) * tick_size
-    atr_ticks = max(1, (atr / tick_size).to_integral_value(rounding=ROUND_CEILING))
-    risk = atr_ticks * tick_size
-    band = (atr_ticks // 4) * tick_size
-    limit = trigger + direction * band
-    stop = trigger - direction * risk
-    target = limit + direction * (risk + band) * 2
-    estimated_cost = limit * PAPER_COST_BPS / 10_000
-    net_reward = abs(target - limit) - estimated_cost
-    net_risk = abs(limit - stop) + estimated_cost
-    if min(trigger, limit, stop, target) <= 0 or net_reward < Decimal("1.5") * net_risk:
+    levels = calculate_trade_levels(side, extreme, atr, tick_size)
+    if levels is None:
         return wait("levels_or_estimated_cost_invalid")
 
     signal_id = sha256(f"{listing}|{bar.isoformat()}|{side}|{POLICY_VERSION}".encode()).hexdigest()[:32]
@@ -134,8 +124,8 @@ def evaluate_signal(
     return SignalVerdict(
         verdict=side, as_of=cutoff, reasons=("breakout_confirmed", "benchmark_aligned"),
         setup=SignalSetup(
-            signal_id=signal_id, entry_trigger=trigger, entry_limit=limit, target=target,
-            stop=stop, signal_at=cutoff, expires_at=expiry,
+            signal_id=signal_id, entry_trigger=levels.entry_trigger, entry_limit=levels.entry_limit,
+            target=levels.target, stop=levels.stop, signal_at=cutoff, expires_at=expiry,
         ),
         model_status="no_op" if assessment is None else "approved",
         model_evidence_ids=() if assessment is None else assessment.evidence_ids,

@@ -86,3 +86,19 @@ def test_discovery_rejects_unopened_headline_and_unsubstantiated_filing():
     result = parse_discovery(data, CUTOFF, 2)
     assert [item.title for item in result.news] == ["Infosys updates outlook"]
     assert [item.metric for item in result.fundamentals] == ["operating_margin_pct"]
+
+
+def test_search_respects_provider_retry_after(monkeypatch):
+    from types import SimpleNamespace
+
+    from trading_assistant.llm.discovery import discover_sources
+
+    post = Mock(return_value=SimpleNamespace(status_code=429, headers={"Retry-After": "90"}))
+    monkeypatch.setattr("trading_assistant.llm.discovery.requests.post", post)
+
+    first = discover_sources("quota-fixture", "NSE:INFY", "Infosys", CUTOFF, 2)
+    second = discover_sources("quota-fixture", "NSE:AWL", "AWL", CUTOFF, 2)
+    assert first.status == "rate_limited"
+    assert first.retry_at is not None
+    assert second == first
+    post.assert_called_once()

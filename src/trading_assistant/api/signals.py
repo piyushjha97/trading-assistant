@@ -4,7 +4,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from trading_assistant.analytics.technical_evidence import build_technical_evidence, technical_window_start
-from trading_assistant.evaluation.signals import PAPER_COST_BPS, SignalVerdict, evaluate_signal
+from trading_assistant.evaluation.levels import PAPER_COST_BPS
+from trading_assistant.evaluation.signals import SignalVerdict, evaluate_signal
 from trading_assistant.market_context import MarketContext
 from trading_assistant.market_context.kite import KiteMarketContextProvider
 from trading_assistant.market_context.window import SECTOR_BY_LISTING, comparison_window

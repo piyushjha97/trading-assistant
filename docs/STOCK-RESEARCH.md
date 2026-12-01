@@ -19,3 +19,9 @@ Groq searches for official consolidated results and extracts year-on-year revenu
 Set `GROQ_RESEARCH_SEARCH_MODEL` to choose the browser-search model independently of `GROQ_SIGNAL_MODEL`. Groq applies per-model token and request limits.
 
 The model configuration is shared with [the signal provider setup](PAPER-TRADING.md#choose-a-hosted-signal-model). With no configured model or valid response, the UI shows why an analysis was unavailable.
+
+## Entry, exit and stop-loss
+
+A BUY or SELL includes a conditional entry trigger, worst accepted entry, target exit, stop-loss, estimated net reward/risk, and a validity deadline. Python uses the latest completed candle's high or low, ATR, and the exchange tick size to calculate the levels, then checks the price ordering and after-cost reward/risk. A stale intraday candle or missing/invalid level turns a directional model view into WAIT and shows the reason. Swing levels are valid for at most 24 hours from analysis and should be recalculated against a new snapshot.
+
+Groq's browser search can hit token limits before request limits. Recent accepted discoveries are reused for ten minutes per listing and horizon within one backend process. After a rate-limit response, the backend pauses new searches for the affected model and displays Groq's retry time when available. The verdict can still use the available Kite evidence. [Groq rate limits](https://console.groq.com/docs/rate-limits)

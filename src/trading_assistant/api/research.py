@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from trading_assistant.analytics.technical_evidence import build_technical_evidence, technical_window_start
+from trading_assistant.evaluation.research_levels import research_levels
 from trading_assistant.llm.discovery import DiscoveryResult, discover_sources
 from trading_assistant.llm.groq_signal import DEFAULT_GROQ_MODEL, GroqSignalModel
 from trading_assistant.llm.hosted_signal import HostedSignalModel
@@ -67,6 +68,7 @@ def research(body: ResearchRequest, request: Request, response: Response) -> Res
         news_coverage = "rate_limited" if discovered.status == "rate_limited" else "unavailable"
     report = ResearchReport(
         as_of=cutoff, last_bar=technical.snapshot.last_candle_at, explanation="Analysis unavailable.",
+        search_retry_at=discovered.retry_at,
         news_coverage=news_coverage, market_coverage=market.status if market else "unavailable",
         fundamentals_coverage=(
             "available" if discovered.fundamentals else
@@ -84,7 +86,18 @@ def research(body: ResearchRequest, request: Request, response: Response) -> Res
             evidence.update({metric.kind: str(metric.value) for metric in market.metrics})
         for metric in discovered.fundamentals:
             evidence[metric.metric] = f"{metric.value_pct}% for quarter ending {metric.period_end}"
-    return run_research(model, listing, body.horizon, evidence, news.items, report)
+    result = run_research(model, listing, body.horizon, evidence, news.items, report)
+    if result.verdict not in {"BUY", "SELL"}:
+        return result
+    setup, issue = research_levels(
+        result.verdict, technical.snapshot, provider.equity_tick_size(body.exchange, body.symbol),
+        cutoff, datetime.now(timezone.utc), body.horizon,
+    )
+    if setup is None:
+        return result.model_copy(update={
+            "verdict": "WAIT", "proposed_direction": result.verdict, "trade_setup_issue": issue,
+        })
+    return result.model_copy(update={"trade_setup": setup})
 
 
 def _news(request: Request, body: ResearchRequest, cutoff: datetime) -> SourceResult:

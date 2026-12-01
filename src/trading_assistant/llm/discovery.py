@@ -1,11 +1,14 @@
 import re
+from collections import OrderedDict
+from hashlib import sha256
+from threading import Lock
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from urllib.parse import urlsplit
 from typing import Literal
 
 import requests
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, HttpUrl, ValidationError
 
 from trading_assistant.llm.groq_signal import DEFAULT_GROQ_MODEL, GroqSignalModel
 from trading_assistant.market_context import SourceItem
@@ -57,13 +60,46 @@ class _Candidates(BaseModel):
 
 class DiscoveryResult(BaseModel):
     status: Literal["available", "unavailable", "rate_limited"] = "unavailable"
+    retry_at: AwareDatetime | None = None
     news: tuple[SourceItem, ...] = ()
     fundamentals: tuple[DiscoveredFundamental, ...] = ()
 
 
+_SEARCH_LOCK = Lock()
+_SEARCH_CACHE: OrderedDict[tuple, tuple[datetime, DiscoveryResult]] = OrderedDict()
+_SEARCH_COOLDOWN: dict[tuple[str, str], tuple[datetime, DiscoveryResult]] = {}
+
+
 def discover_sources(api_key: str, listing: str, company: str, cutoff: datetime, days: int,
                      *, model: str = DEFAULT_GROQ_MODEL) -> DiscoveryResult:
-    """Use hosted browser search and accept only evidence from pages the tool opened."""
+    """Reuse recent evidence and respect provider-supplied cooldowns."""
+    scope = (sha256(api_key.encode()).hexdigest(), model)
+    cache_key = (*scope, listing, company, days, cutoff.date())
+    now = datetime.now(timezone.utc)
+    with _SEARCH_LOCK:
+        cached = _SEARCH_CACHE.get(cache_key)
+        if cached and now < cached[0]:
+            return cached[1]
+        cooldown = _SEARCH_COOLDOWN.get(scope)
+        if cooldown and now < cooldown[0]:
+            return cooldown[1]
+
+    result = _discover(api_key, listing, company, cutoff, days, model)
+    with _SEARCH_LOCK:
+        if result.status == "rate_limited":
+            _SEARCH_COOLDOWN[scope] = (
+                result.retry_at or now + timedelta(seconds=60), result,
+            )
+        elif result.news or result.fundamentals:
+            _SEARCH_CACHE[cache_key] = (now + timedelta(minutes=10), result)
+            _SEARCH_CACHE.move_to_end(cache_key)
+            if len(_SEARCH_CACHE) > 64:
+                _SEARCH_CACHE.popitem(last=False)
+    return result
+
+
+def _discover(api_key: str, listing: str, company: str, cutoff: datetime,
+              days: int, model: str) -> DiscoveryResult:
     try:
         response = requests.post(
             GroqSignalModel.endpoint, headers={"Authorization": f"Bearer {api_key}"},
@@ -78,7 +114,12 @@ def discover_sources(api_key: str, listing: str, company: str, cutoff: datetime,
             }, allow_redirects=False, timeout=(3, 28),
         )
         if response.status_code == 429:
-            return DiscoveryResult(status="rate_limited")
+            delay = response.headers.get("Retry-After", "")
+            retry_at = (
+                datetime.now(timezone.utc) + timedelta(seconds=int(delay))
+                if delay.isascii() and delay.isdecimal() and len(delay) <= 6 else None
+            )
+            return DiscoveryResult(status="rate_limited", retry_at=retry_at)
         if response.status_code != 200:
             return DiscoveryResult()
         return parse_discovery(response.json(), cutoff, days)
