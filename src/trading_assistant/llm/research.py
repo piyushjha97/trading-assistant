@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, ValidationError
 
+from trading_assistant.llm.discovery import DiscoveredFundamental
 from trading_assistant.llm.hosted_signal import HostedSignalModel
 from trading_assistant.llm.signal import SignalModelUnavailable
 from trading_assistant.market_context import SourceItem
@@ -18,7 +19,7 @@ Technical and market evidence carry most weight intraday. Give supplied fundamen
 weight intraday and more weight on a swing horizon when they are materially relevant.
 Unavailable evidence is unknown. Do not infer missing facts, news, fundamental values or prices.
 Use WAIT for conflicting, stale or insufficient evidence. SELL indicates a bearish view.
-Cite supplied evidence IDs for each verdict. Write a short explanation with no invented figures or links."""
+Cite the most relevant supplied evidence IDs. Explain the verdict in two short sentences with no invented figures or links."""
 
 
 class _Rating(BaseModel):
@@ -38,7 +39,7 @@ class _ModelReport(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     verdict: Verdict
-    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+    evidence_ids: list[str] = Field(min_length=1, max_length=24)
     explanation: str = Field(min_length=1, max_length=700)
 
 
@@ -58,6 +59,7 @@ class ResearchReport(BaseModel):
     news_coverage: str
     market_coverage: str
     fundamentals_coverage: str
+    fundamentals: list[DiscoveredFundamental] = Field(default_factory=list)
 
 
 def run_research(
@@ -77,9 +79,11 @@ def run_research(
     try:
         scores = {}
         if story_ids:
+            news_schema = _NewsAssessment.model_json_schema()
+            news_schema["$defs"]["_Rating"]["properties"]["headline_id"]["enum"] = list(story_ids)
             text = model.complete(
                 json.dumps({"listing": listing, "headlines": stories}),
-                _NEWS_INSTRUCTIONS, _NewsAssessment.model_json_schema(), 768,
+                _NEWS_INSTRUCTIONS, news_schema, 768,
             )
             if text is None:
                 return report.model_copy(update={"explanation": "The model could not score the headlines."})
@@ -98,7 +102,9 @@ def run_research(
             "fundamentals_coverage": report.fundamentals_coverage,
             "evidence": evidence, "headlines": stories, "headline_mean_sentiment": sentiment,
         })
-        text = model.complete(payload, _INSTRUCTIONS, _ModelReport.model_json_schema(), 768)
+        verdict_schema = _ModelReport.model_json_schema()
+        verdict_schema["properties"]["evidence_ids"]["items"]["enum"] = sorted(evidence.keys() | story_ids.keys())
+        text = model.complete(payload, _INSTRUCTIONS, verdict_schema, 1200)
         result = _ModelReport.model_validate_json(text) if text is not None else None
     except SignalModelUnavailable as error:
         message = {
@@ -114,6 +120,6 @@ def run_research(
         return report.model_copy(update={"explanation": "The model result failed evidence validation."})
     ratings = [HeadlineRating(source=item, score=scores[key]) for key, item in story_ids.items()]
     return report.model_copy(update={
-        "verdict": result.verdict, "explanation": result.explanation, "evidence_ids": result.evidence_ids,
+        "verdict": result.verdict, "explanation": result.explanation, "evidence_ids": list(dict.fromkeys(result.evidence_ids)),
         "headline_ratings": ratings, "news_sentiment": sentiment,
     })

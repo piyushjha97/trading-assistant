@@ -10,5 +10,5 @@ export async function POST(request: Request) {
   }
   return paperBackend(request, "/api/v1/research", JSON.stringify({
     exchange: body.exchange, symbol: body.symbol, horizon: body.horizon,
-  }), "analysis");
+  }), "analysis", 65_000);
 }

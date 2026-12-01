@@ -6,12 +6,16 @@ The backend assembles one snapshot per request. Intraday uses completed 15-minut
 
 ## News and numerical sentiment
 
-The analysis service uses the existing Hypeless or Marketaux company-news adapter. This preserves source identity and timing and keeps retrieval replaceable. It does not dispatch arbitrary web searches. The headline feed may have partial coverage and currently focuses on the company. Broader sector and regulatory news need their own providers.
+The Groq-backed analysis opens a hosted browser search for recent company, sector, or market news and the latest quarterly filing. The search call sends the listing, company name, and date bounds. It has read-only browser access. It runs separately from the structured verdict because Groq browser search and strict structured output cannot run in the same request. [Groq browser search](https://console.groq.com/docs/tool-use/built-in-tools/browser-search)
 
-Once the selected feed's terms permit onward processing, set `RESEARCH_SEND_NEWS=true` in the backend's ignored `.env`. This allows the app to send up to five matched headlines, outlet names and publication times to the configured model. Python checks the returned IDs and integer scores from −2 to +2, calculates their arithmetic mean, and sends the mean and individual scores to the verdict call. With no qualifying headlines, the sentiment is unknown and the verdict uses one model call. With headlines, the analysis uses two calls. The score summarizes the supplied headlines and does not represent a calibrated price forecast.
+The backend cross-checks proposed links and supporting passages against actual opened-page tool results and restricts accepted publishers and filing domains. News dates have day-level precision. Search coverage is partial and source attribution is shown in the dashboard. When search supplies no usable news, the existing Hypeless or Marketaux feed can supplement the analysis if `RESEARCH_SEND_NEWS=true` is enabled for that feed.
+
+Python validates up to five headline ratings from −2 to +2 and computes their mean for the verdict call. With search and headline scoring, the request can use three model calls. Missing headlines leave sentiment unknown.
 
 ## Fundamentals
 
-The live company-financials feed is pending. The module accepts verified filing metrics from a local JSON file when configured. Set `RESEARCH_FUNDAMENTALS_FILE=.secrets/research-fundamentals.json` and keep the file out of Git. Key each record by exchange and symbol. The accepted fields are `published_at`, `period_end`, `source_url`, and one or both of `revenue_growth_yoy_pct` and `operating_margin_pct`. Dates are ISO timestamps with timezone offsets. Use documented, comparable values from official filings and verify permission for model processing. Records published after the analysis cutoff are excluded. The model is instructed to use these numbers modestly for intraday and give them more weight on swing when materially relevant.
+Groq searches for official consolidated results and extracts year-on-year revenue growth and operating margin when it finds supporting passages. The backend checks that the filing link was opened, the cited passage appeared there, the extracted number appears in the passage, and both metrics refer to the latest discovered quarter. When evidence is absent or fails validation, the analysis displays fundamentals as unavailable. The verdict prompt weighs fundamentals more for swing than for intraday.
+
+Set `GROQ_RESEARCH_SEARCH_MODEL` to choose the browser-search model independently of `GROQ_SIGNAL_MODEL`. Groq applies per-model token and request limits.
 
 The model configuration is shared with [the signal provider setup](PAPER-TRADING.md#choose-a-hosted-signal-model). With no configured model or valid response, the UI shows why an analysis was unavailable.

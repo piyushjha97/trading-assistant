@@ -1,5 +1,4 @@
 from functools import lru_cache
-from pathlib import Path
 from typing import Literal
 
 from pydantic import SecretStr
@@ -22,7 +21,7 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = SecretStr("")
     groq_signal_model: str | None = None
     research_send_news: bool = False
-    research_fundamentals_file: Path | None = None
+    groq_research_search_model: str | None = None
 
 
 @lru_cache

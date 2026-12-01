@@ -15,12 +15,17 @@ interface Report {
   news_coverage: string;
   market_coverage: string;
   fundamentals_coverage: string;
+  fundamentals: { metric: string; value_pct: string; period_end: string; url: string }[];
 }
 
 const coverage: Record<string, string> = {
   available: "Available", partial: "Limited", unavailable: "Unavailable", empty: "No items found",
   not_configured: "No feed connected", not_connected: "No feed connected",
-  not_permitted: "Sharing disabled", not_loaded: "Not loaded",
+  rate_limited: "Search quota reached", not_permitted: "Sharing disabled", not_loaded: "Not loaded",
+};
+
+const fundamentalLabels: Record<string, string> = {
+  revenue_growth_yoy_pct: "Revenue growth (YoY)", operating_margin_pct: "Operating margin",
 };
 
 const verdictLabels = { BUY: "BUY · Bullish", SELL: "SELL · Bearish", WAIT: "WAIT · No clear signal" };
@@ -65,6 +70,14 @@ export function StockAnalysis({ exchange, symbol, horizon }: { exchange: Exchang
         <p>Market context · {coverage[report.market_coverage]}</p>
         <p>News · {coverage[report.news_coverage]}</p>
         <p>Fundamentals · {coverage[report.fundamentals_coverage]}</p>
+        {!!report.fundamentals?.length && <ul className="analysis-headlines">
+          {report.fundamentals.map(({ metric, value_pct, period_end, url }) => (
+            <li key={metric}>
+              <a href={url} target="_blank" rel="noopener noreferrer">{fundamentalLabels[metric]} {value_pct}%</a>
+              <p>Quarter ended {period_end}</p>
+            </li>
+          ))}
+        </ul>}
         {report.news_sentiment !== null && <p>Headline sentiment {report.news_sentiment > 0 ? "+" : ""}{report.news_sentiment} on a −2 to +2 scale</p>}
         {!!report.headline_ratings.length && <ul className="analysis-headlines">
           {report.headline_ratings.map(({ source, score }) => (

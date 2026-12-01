@@ -1,8 +1,8 @@
 import { localBackendUrl } from "./backend";
 
-export async function paperBackend(request: Request, path: string, body?: string, label = "paper-trading") {
+export async function paperBackend(request: Request, path: string, body?: string, label = "paper-trading", timeoutMs = 45_000) {
   const headers = { "Cache-Control": "no-store" };
-  const timeout = AbortSignal.timeout(45_000);
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const response = await fetch(localBackendUrl(path), {
       method: request.method,

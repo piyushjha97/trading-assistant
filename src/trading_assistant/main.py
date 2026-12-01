@@ -36,7 +36,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.kite_session_lock = Lock()
     app.state.signal_model = configured_signal_model(settings)
     app.state.research_send_news = settings.research_send_news
-    app.state.research_fundamentals_file = settings.research_fundamentals_file
     app.state.paper_tracker = PaperTradeTracker(JsonPaperTradeStore(Path(".cache/paper-trades.json")))
     yield
 

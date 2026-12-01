@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 from trading_assistant.llm.research import ResearchReport, run_research
 from trading_assistant.market_context import SourceItem
-from trading_assistant.research_fundamentals import filing_evidence
+from trading_assistant.llm.discovery import parse_discovery
 
 CUTOFF = datetime(2026, 12, 1, 9, tzinfo=timezone.utc)
 
@@ -58,15 +58,31 @@ def test_no_headlines_uses_one_call_and_validates_evidence_ids():
     model.complete.assert_called_once()
 
 
-def test_filing_metrics_exclude_future_publication(tmp_path):
-    file = tmp_path / "fundamentals.json"
-    file.write_text(json.dumps({"NSE:INFY": {
-        "period_end": (CUTOFF - timedelta(days=90)).isoformat(),
-        "published_at": (CUTOFF + timedelta(minutes=1)).isoformat(),
-        "source_url": "https://example.org/filing",
-        "operating_margin_pct": "20.1",
-    }}))
-    assert filing_evidence(file, "NSE:INFY", CUTOFF) == ("unavailable", {})
-    status, evidence = filing_evidence(file, "NSE:INFY", CUTOFF + timedelta(days=1))
-    assert status == "available"
-    assert evidence["operating_margin_pct"] == "20.1"
+def test_discovery_rejects_unopened_headline_and_unsubstantiated_filing():
+    published = "2026-11-30"
+    filing = "https://www.infosys.com/investors/results"
+    news = "https://www.reuters.com/technology/valid"
+    data = {"choices": [{
+        "finish_reason": "stop",
+        "message": {
+            "content": json.dumps({
+                "news": [
+                    {"title": "Infosys updates outlook", "published_on": published, "url": news},
+                    {"title": "Invented", "published_on": published, "url": "https://www.reuters.com/invalid"},
+                ],
+                "fundamentals": [
+                    {"metric": "operating_margin_pct", "value_pct": "20.1", "period_end": "2026-09-30",
+                     "published_on": published, "url": filing, "quote": "Operating margin 20.1%"},
+                    {"metric": "revenue_growth_yoy_pct", "value_pct": "99", "period_end": "2026-09-30",
+                     "published_on": published, "url": filing, "quote": "Operating margin 20.1%"},
+                ],
+            }),
+            "executed_tools": [{"name": "browser.open", "search_results": {"results": [
+                {"url": filing, "content": "L7: Operating margin 20.1%"},
+                {"url": news, "content": "L4: Infosys updates outlook"},
+            ]}}],
+        },
+    }]}
+    result = parse_discovery(data, CUTOFF, 2)
+    assert [item.title for item in result.news] == ["Infosys updates outlook"]
+    assert [item.metric for item in result.fundamentals] == ["operating_margin_pct"]

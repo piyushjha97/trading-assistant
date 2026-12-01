@@ -5,6 +5,8 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from trading_assistant.analytics.technical_evidence import build_technical_evidence, technical_window_start
+from trading_assistant.llm.discovery import DiscoveryResult, discover_sources
+from trading_assistant.llm.groq_signal import DEFAULT_GROQ_MODEL, GroqSignalModel
 from trading_assistant.llm.hosted_signal import HostedSignalModel
 from trading_assistant.llm.research import ResearchReport, run_research
 from trading_assistant.market_context import EventRequest, MarketContextService, SourceResult
@@ -12,7 +14,7 @@ from trading_assistant.market_context.kite import KiteMarketContextProvider
 from trading_assistant.market_context.window import SECTOR_BY_LISTING, comparison_window
 from trading_assistant.market_data.kite_provider import KiteProviderError
 from trading_assistant.market_data.models import CandleInterval, Exchange
-from trading_assistant.research_fundamentals import filing_evidence
+from trading_assistant.config import get_settings
 
 router = APIRouter()
 
@@ -48,13 +50,29 @@ def research(body: ResearchRequest, request: Request, response: Response) -> Res
         raise HTTPException(status_code=502, detail="Kite returned invalid analysis candles.") from None
 
     market = KiteMarketContextProvider(provider, SECTOR_BY_LISTING, stock_batch=batch).fetch(window) if window else None
-    news = _news(request, body, cutoff)
     listing = f"{body.exchange}:{body.symbol}"
-    fundamentals_status, fundamentals = filing_evidence(request.app.state.research_fundamentals_file, listing, cutoff)
+    discovered = DiscoveryResult()
+    if isinstance(model, GroqSignalModel) and technical.status == "ready":
+        settings = get_settings()
+        company = _company_name(request, body)
+        api_key = settings.groq_api_key.get_secret_value()
+        if company and api_key:
+            discovered = discover_sources(
+                api_key, listing, company, cutoff, 2 if body.horizon == "intraday" else 14,
+                model=settings.groq_research_search_model or DEFAULT_GROQ_MODEL,
+            )
+    news = SourceResult(status="partial", items=discovered.news) if discovered.news else _news(request, body, cutoff)
+    news_coverage = news.status
+    if isinstance(model, GroqSignalModel) and news_coverage in {"not_configured", "not_permitted"}:
+        news_coverage = "rate_limited" if discovered.status == "rate_limited" else "unavailable"
     report = ResearchReport(
         as_of=cutoff, last_bar=technical.snapshot.last_candle_at, explanation="Analysis unavailable.",
-        news_coverage=news.status, market_coverage=market.status if market else "unavailable",
-        fundamentals_coverage=fundamentals_status,
+        news_coverage=news_coverage, market_coverage=market.status if market else "unavailable",
+        fundamentals_coverage=(
+            "available" if discovered.fundamentals else
+            "rate_limited" if discovered.status == "rate_limited" else "unavailable"
+        ),
+        fundamentals=list(discovered.fundamentals),
     )
     evidence = {}
     if technical.status == "ready":
@@ -64,7 +82,8 @@ def research(body: ResearchRequest, request: Request, response: Response) -> Res
                 evidence[field] = str(value)
         if market:
             evidence.update({metric.kind: str(metric.value) for metric in market.metrics})
-        evidence.update(fundamentals)
+        for metric in discovered.fundamentals:
+            evidence[metric.metric] = f"{metric.value_pct}% for quarter ending {metric.period_end}"
     return run_research(model, listing, body.horizon, evidence, news.items, report)
 
 
@@ -74,13 +93,19 @@ def _news(request: Request, body: ResearchRequest, cutoff: datetime) -> SourceRe
         return SourceResult(status="not_configured")
     if not request.app.state.research_send_news:
         return SourceResult(status="not_permitted")
-    try:
-        listings = request.app.state.kite_provider.search_instruments(body.symbol, body.exchange, limit=1)
-    except KiteProviderError:
-        return SourceResult(status="unavailable")
+    company = _company_name(request, body)
     events = EventRequest(
         exchange=body.exchange, symbol=body.symbol,
-        company_name=listings[0].name if listings and listings[0].symbol == body.symbol else None,
+        company_name=company,
         cutoff=cutoff, event_from=cutoff - timedelta(days=2 if body.horizon == "intraday" else 14),
     )
     return MarketContextService(news=source).fetch_news(events, live=True)
+
+
+
+def _company_name(request: Request, body: ResearchRequest) -> str | None:
+    try:
+        listings = request.app.state.kite_provider.search_instruments(body.symbol, body.exchange, limit=1)
+    except KiteProviderError:
+        return None
+    return listings[0].name if listings and listings[0].symbol == body.symbol else None
