@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 from collections.abc import AsyncIterator
+from hmac import compare_digest
 from threading import Lock
 
 from fastapi import FastAPI, Request
@@ -46,6 +47,19 @@ app = FastAPI(
     description="Local backend for real Kite market data. No market data is persisted.",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def require_trusted_dashboard(request: Request, call_next):
+    expected = get_settings().trading_backend_token.get_secret_value()
+    path = request.url.path
+    if expected and path.startswith("/api/v1/") and path != "/api/v1/health":
+        supplied = request.headers.get("x-trading-backend-token", "")
+        if not compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized."})
+    return await call_next(request)
+
+
 app.include_router(router)
 app.include_router(instruments_router)
 app.include_router(technical_router)

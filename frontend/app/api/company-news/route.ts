@@ -1,4 +1,4 @@
-import { localBackendUrl } from "../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../lib/backend";
 import { symbolPattern } from "../../../lib/market";
 
 const headers = { "Cache-Control": "no-store" };
@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     const url = localBackendUrl("/api/v1/company-news");
     url.search = new URLSearchParams({ exchange, symbol }).toString();
     const response = await fetch(url, {
+      headers: backendHeaders(),
       cache: "no-store", redirect: "error", signal: AbortSignal.any([request.signal, timeout]),
     });
     if (!response.ok) {

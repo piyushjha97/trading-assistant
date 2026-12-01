@@ -1,4 +1,4 @@
-import { localBackendUrl } from "../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../lib/backend";
 import { intervals, symbolPattern } from "../../../lib/market";
 
 function issue(status: number, error: string) {
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     const url = localBackendUrl("/api/v1/technical-evidence");
     url.search = new URLSearchParams({ exchange, symbol, interval }).toString();
-    response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.any([request.signal, timeout]) });
+    response = await fetch(url, { cache: "no-store", redirect: "error", headers: backendHeaders(), signal: AbortSignal.any([request.signal, timeout]) });
   } catch {
     return timeout.aborted ? issue(504, "The technical evidence request timed out.") :
       issue(503, "Technical evidence couldn’t reach the local backend.");

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { localBackendUrl } from "../../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../../lib/backend";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     try {
       const response = await fetch(localBackendUrl("/api/v1/kite/session"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: backendHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ request_token: requestToken }),
         cache: "no-store",
         redirect: "error",

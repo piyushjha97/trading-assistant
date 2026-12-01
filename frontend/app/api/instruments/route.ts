@@ -1,4 +1,4 @@
-import { localBackendUrl } from "../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../lib/backend";
 
 export async function GET(request: Request) {
   const input = new URL(request.url).searchParams;
@@ -17,6 +17,7 @@ export async function GET(request: Request) {
     url.searchParams.set("q", q);
     if (exchange) url.searchParams.set("exchange", exchange);
     const response = await fetch(url, {
+      headers: backendHeaders(),
       cache: "no-store", redirect: "error",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(24_000)]),
     });

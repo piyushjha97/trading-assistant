@@ -1,4 +1,4 @@
-import { localBackendUrl } from "../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../lib/backend";
 import { intervals, symbolPattern } from "../../../lib/market";
 
 function issue(status: number, error: string) {
@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     const url = localBackendUrl("/api/v1/market-context");
     url.search = new URLSearchParams({ exchange, symbol, interval, include_news: "false" }).toString();
-    response = await fetch(url, { cache: "no-store", redirect: "error", signal: AbortSignal.any([request.signal, timeout]) });
+    response = await fetch(url, { cache: "no-store", redirect: "error", headers: backendHeaders(), signal: AbortSignal.any([request.signal, timeout]) });
   } catch {
     return timeout.aborted ? issue(504, "The market context request timed out.") :
       issue(503, "Market context couldn’t reach the local backend.");

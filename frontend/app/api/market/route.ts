@@ -5,7 +5,7 @@ import {
   type Interval,
   type Quote,
 } from "../../../lib/market";
-import { localBackendUrl } from "../../../lib/backend";
+import { backendHeaders, localBackendUrl } from "../../../lib/backend";
 
 class MarketRequestError extends Error {
   constructor(public readonly status: number, message: string) {
@@ -22,6 +22,7 @@ async function getFromBackend<T>(path: string, params: URLSearchParams): Promise
     response = await fetch(url, {
       cache: "no-store",
       redirect: "error",
+      headers: backendHeaders(),
       signal: AbortSignal.timeout(14_000),
     });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { localBackendUrl } from "./backend";
+import { backendHeaders, localBackendUrl } from "./backend";
 
 export async function paperBackend(request: Request, path: string, body?: string, label = "paper-trading", timeoutMs = 45_000) {
   const headers = { "Cache-Control": "no-store" };
@@ -7,7 +7,7 @@ export async function paperBackend(request: Request, path: string, body?: string
     const response = await fetch(localBackendUrl(path), {
       method: request.method,
       body,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
+      headers: backendHeaders(body ? { "Content-Type": "application/json" } : undefined),
       cache: "no-store",
       redirect: "error",
       signal: AbortSignal.any([request.signal, timeout]),

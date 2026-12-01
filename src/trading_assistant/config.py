@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     groq_signal_model: str | None = None
     research_send_news: bool = False
     groq_research_search_model: str | None = None
+    trading_backend_token: SecretStr = SecretStr("")
 
 
 @lru_cache

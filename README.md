@@ -149,4 +149,10 @@ closed candles after checking session coverage, freshness, and adjustment basis.
 
 ## Safety
 
-This backend does not implement application authentication. It binds to loopback for local development; do not change the host to expose it to a network or deploy it. Never commit `.env`, access tokens, API secrets, or other credentials.
+The backend binds to loopback for local development. The optional Render preview
+uses a single-user password gate for the dashboard and a server-to-server token
+for backend routes. Its free instances sleep and lose local files, including the
+daily Kite session, so it is suitable for previewing deployment and the UI, not
+reliable daily intraday use. See [the Render preview guide](docs/deployment-render.md)
+before deploying. Never commit `.env`, access tokens, API secrets, or other
+credentials.
