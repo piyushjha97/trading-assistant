@@ -149,10 +149,10 @@ closed candles after checking session coverage, freshness, and adjustment basis.
 
 ## Safety
 
-The backend binds to loopback for local development. The optional Render preview
-uses a single-user password gate for the dashboard and a server-to-server token
-for backend routes. Its free instances sleep and lose local files, including the
-daily Kite session, so it is suitable for previewing deployment and the UI, not
-reliable daily intraday use. See [the Render preview guide](docs/deployment-render.md)
-before deploying. Never commit `.env`, access tokens, API secrets, or other
-credentials.
+The backend binds to loopback for local development. For a one-user test that
+needs to stay awake, see the [Railway trial deployment guide](docs/deployment-railway-trial.md).
+Railway's trial is limited by its one-time usage credit; the free plan sleeps
+when idle. The [Render free preview](docs/deployment-render.md) also sleeps and
+loses local files, including the daily Kite session. Neither free plan is
+reliable for daily intraday use. Never commit `.env`, access tokens, API secrets,
+or other credentials.

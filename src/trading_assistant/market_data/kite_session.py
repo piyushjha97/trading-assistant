@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -13,6 +14,10 @@ from trading_assistant.market_data.kite_provider import KiteProviderError
 
 _SESSION_PATH = Path(".secrets/kite-session.json")
 _IST = ZoneInfo("Asia/Kolkata")
+
+
+def _session_path() -> Path:
+    return Path(os.environ.get("KITE_SESSION_PATH", str(_SESSION_PATH)))
 
 
 def _api_secret(settings: Settings) -> str:
@@ -33,8 +38,9 @@ def kite_login_url(settings: Settings, state: str) -> str:
 
 
 def restore_kite_session(settings: Settings) -> Settings:
+    session_path = _session_path()
     try:
-        session = json.loads(_SESSION_PATH.read_text())
+        session = json.loads(session_path.read_text())
         expires_at = datetime.fromisoformat(session["expires_at"])
         token = session["access_token"]
         if session["api_key"] == settings.kite_api_key and expires_at > datetime.now(_IST) and isinstance(token, str) and token:
@@ -59,12 +65,13 @@ def connect_kite_session(settings: Settings, request_token: str) -> Settings:
 
     expires_at = datetime.combine(datetime.now(_IST).date() + timedelta(days=1), time(6), _IST)
     temp_path: Path | None = None
+    session_path = _session_path()
     try:
-        _SESSION_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with NamedTemporaryFile(mode="w", dir=_SESSION_PATH.parent, delete=False) as handle:
+        session_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with NamedTemporaryFile(mode="w", dir=session_path.parent, delete=False) as handle:
             temp_path = Path(handle.name)
             json.dump({"api_key": settings.kite_api_key, "access_token": token, "expires_at": expires_at.isoformat()}, handle)
-        temp_path.replace(_SESSION_PATH)
+        temp_path.replace(session_path)
     except OSError:
         raise KiteProviderError("kite_session_save_failed", "Could not save the local Kite session. Check that .secrets is writable.", 500) from None
     finally:
